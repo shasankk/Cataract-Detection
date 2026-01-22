@@ -1,0 +1,25 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./web_app/backend
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    volumes:
+      # Mount model from root if needed, or rely on copy in Dockerfile
+      # For local dev, we might want to map it, but for production deployment, the copy is better.
+      # Un-commenting below line helps in local dev if you change code often
+      - ./web_app/backend:/app
+    environment:
+      - PORT=8000
+
+  frontend:
+    build:
+      context: ./web_app/frontend
+    ports:
+      - "5173:80" # Maps localhost:5173 to container:80 (Nginx)
+    restart: unless-stopped
+    depends_on:
+      - backend

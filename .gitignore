@@ -1,0 +1,51 @@
+# System
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+
+# Node / Web App
+node_modules/
+.dist/
+dist/
+.npm/
+web_app/frontend/node_modules/
+web_app/frontend/dist/
+
+# Datasets & Large Files (Use Git LFS for models if needed)
+Cataract Dataset/
+Eye Dataset/
+balanced_eye_dataset/
+split_eye_dataset/
+*.zip
+
+# VS Code
+.vscode/
+
+# Project Specific
+test_images/
+output_images/
+gradcam_results/
+html/
+pdfs/
+# jupyter_notebooks/ # We want to ignore the folder, but whitelist specific files if needed manually
+jupyter_notebooks/
+# Ignoring models folder but we will manually track the one we need
+models/
+
+# Ignore all other notebooks by default, except the ones we explicitly want
+*.ipynb
+!newnotebook_testing_clahe.ipynb
+!new_cataract_clahe_hybrid.ipynb
+
+# Ignore all other models, except the one we explicitly want
+*.pth
+*.h5
+!models/hybridensemblemodel_clahe.pth
+!hybridensemblemodel_clahe.pth
+!web_app/backend/hybridensemblemodel_clahe.pth

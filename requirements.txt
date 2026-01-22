@@ -1,0 +1,17 @@
+tensorflow>=2.13
+matplotlib>=3.7
+torch
+torchvision
+torchaudio
+
+numpy
+matplotlib
+tqdm
+pillow
+scikit-learn
+seaborn
+
+jupyter
+ipykernel
+opencv-python
+pandas
