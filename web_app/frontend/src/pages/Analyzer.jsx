@@ -1,8 +1,15 @@
 import { useState, useCallback, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { UploadCloud, CheckCircle, AlertCircle, FileText, Loader2, Activity, Camera, X, RefreshCw } from 'lucide-react';
+import { UploadCloud, CheckCircle, AlertCircle, FileText, Loader2, Activity, Camera, X, RefreshCw, User, Database } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
+
+import { saveScanRecord, uploadScanImage, uploadReportPdf, isSupabaseConfigured } from '../services/supabase';
+
+// API Base URL (empty for local proxy, or set to Hugging Face Space URL in production)
+const API_BASE = import.meta.env.VITE_API_BASE_URL
+    ? import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, '')
+    : '';
 
 const containerVariants = {
     hidden: { opacity: 0 },
@@ -29,6 +36,11 @@ const Analyzer = () => {
     const [error, setError] = useState(null);
     const [debugEye, setDebugEye] = useState(null);
 
+    // Patient Metadata for Clinical Record (Syncs to Supabase)
+    const [patientName, setPatientName] = useState('');
+    const [patientId, setPatientId] = useState('');
+    const [cloudSaved, setCloudSaved] = useState(false);
+
     // Camera State
     const [isCameraOpen, setIsCameraOpen] = useState(false);
     const [facingMode, setFacingMode] = useState('environment'); // Default to back camera
@@ -41,6 +53,7 @@ const Analyzer = () => {
         setPreview(URL.createObjectURL(selected));
         setError(null);
         setResult(null);
+        setCloudSaved(false);
     }, []);
 
     const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -103,6 +116,7 @@ const Analyzer = () => {
                 setFile(file);
                 setPreview(URL.createObjectURL(file));
                 setResult(null);
+                setCloudSaved(false);
                 stopCamera();
             }, 'image/jpeg');
         }
@@ -113,21 +127,44 @@ const Analyzer = () => {
         setLoading(true);
         setError(null);
         setResult(null);
+        setCloudSaved(false);
 
         const formData = new FormData();
         formData.append('file', file);
 
         try {
-            const response = await axios.post('/predict', formData, {
+            const response = await axios.post(`${API_BASE}/predict`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
             if (response.data) {
                 if (response.data.error) {
                     setError(response.data.error);
-                    // Set empty result to trigger the Results panel to show the error
                     setResult({ eyes: [], annotated_image: null });
                 } else if (response.data.eyes) {
                     setResult(response.data);
+
+                    // If Supabase is configured and eyes are detected, save record to cloud
+                    if (isSupabaseConfigured && response.data.eyes.length > 0) {
+                        const primaryEye = response.data.eyes[0];
+                        (async () => {
+                            try {
+                                const uploadedUrl = await uploadScanImage(file);
+                                const saveRes = await saveScanRecord({
+                                    patientName: patientName.trim() || 'Anonymous Patient',
+                                    patientId: patientId.trim() || null,
+                                    diagnosis: primaryEye.label || 'Normal',
+                                    confidence: (primaryEye.confidence * 100).toFixed(1),
+                                    severity: primaryEye.label === 'Cataract' ? 'Screened Positive' : 'Clear',
+                                    imageUrl: uploadedUrl
+                                });
+                                if (saveRes && !saveRes.error) {
+                                    setCloudSaved(true);
+                                }
+                            } catch (saveErr) {
+                                console.warn("Supabase record sync warning:", saveErr);
+                            }
+                        })();
+                    }
                 } else {
                     setError("Invalid response format from server.");
                 }
@@ -136,7 +173,7 @@ const Analyzer = () => {
             if (err.response) {
                 setError(`Server Error: ${err.response.status} ${err.response.statusText}`);
             } else if (err.request) {
-                setError("No response from server. Is backend running?");
+                setError("No response from server. Is backend running or cold starting?");
             } else {
                 setError(`Request Error: ${err.message}`);
             }
@@ -148,8 +185,15 @@ const Analyzer = () => {
     const handleDownloadReport = async () => {
         if (!result) return;
         try {
-            const response = await axios.post('/report', result, { responseType: 'blob' });
-            const url = window.URL.createObjectURL(new Blob([response.data]));
+            const response = await axios.post(`${API_BASE}/report`, result, { responseType: 'blob' });
+            const blob = new Blob([response.data], { type: 'application/pdf' });
+
+            // Asynchronously upload report to Supabase Storage if configured
+            if (isSupabaseConfigured) {
+                uploadReportPdf(blob, `report_${(patientName || 'patient').replace(/\s+/g, '_')}.pdf`);
+            }
+
+            const url = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
             link.setAttribute('download', 'Cataract_Report.pdf');
@@ -158,11 +202,12 @@ const Analyzer = () => {
             link.parentNode.removeChild(link);
         } catch (err) {
             console.error(err);
-            alert("Failed to download PDF. Please check backend.");
+            alert("Failed to download PDF. Please check backend connection.");
         }
     };
 
     return (
+
         <motion.div
             initial="hidden"
             animate="visible"
@@ -224,6 +269,36 @@ const Analyzer = () => {
                     </AnimatePresence>
                     <canvas ref={canvasRef} className="hidden" />
 
+                    {/* Optional Patient Details Card */}
+                    <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 space-y-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                                <User size={14} className="text-blue-500" /> Patient Details (Optional)
+                            </span>
+                            {isSupabaseConfigured && (
+                                <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                                    <Database size={11} /> Cloud Sync Active
+                                </span>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <input
+                                type="text"
+                                placeholder="Patient Name (e.g. Jane Doe)"
+                                value={patientName}
+                                onChange={(e) => setPatientName(e.target.value)}
+                                className="px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            />
+                            <input
+                                type="text"
+                                placeholder="Patient ID / MRN (Optional)"
+                                value={patientId}
+                                onChange={(e) => setPatientId(e.target.value)}
+                                className="px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            />
+                        </div>
+                    </div>
+
                     <motion.div
                         whileHover={{ scale: 1.02 }}
                         whileTap={{ scale: 0.98 }}
@@ -269,6 +344,22 @@ const Analyzer = () => {
                         </motion.button>
                     </div>
 
+                    <div className="bg-amber-50 dark:bg-amber-900/20 border-l-4 border-amber-500 p-4 rounded-r-xl">
+                        <div className="flex items-start">
+                            <AlertCircle className="text-amber-600 dark:text-amber-400 mt-0.5 mr-3 flex-shrink-0" size={20} />
+                            <div>
+                                <h4 className="text-sm font-bold text-amber-800 dark:text-amber-300 mb-1">Important Usage Guidelines</h4>
+                                <ul className="text-xs text-amber-700 dark:text-amber-400 space-y-1 list-disc list-inside">
+                                    <li><strong>Remove spectacles/contact lenses</strong> before capturing images to avoid glare.</li>
+                                    <li>Ensure <strong>good lighting</strong> but avoid direct flash reflection on the pupil.</li>
+                                    <li>Use <strong>Macro Mode</strong> (10-15cm distance) for best results.</li>
+                                    <li>This tool is for <strong>Human Eyes Only</strong>. Do not test on animals.</li>
+                                    <li><strong>Disclaimer:</strong> This is an AI screening tool, not a substitute for professional medical diagnosis.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
                     <AnimatePresence>
                         {error && (
                             <motion.div
@@ -300,9 +391,22 @@ const Analyzer = () => {
                                 className="space-y-6"
                             >
                                 <div className="flex justify-between items-center pb-4 border-b border-slate-100 dark:border-slate-800">
-                                    <h3 className="text-xl font-bold text-slate-900 dark:text-white">Diagnosis Report</h3>
-                                    <span className="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-full text-xs font-bold uppercase tracking-wide">Complete</span>
+                                    <div>
+                                        <h3 className="text-xl font-bold text-slate-900 dark:text-white">Diagnosis Report</h3>
+                                        {patientName && (
+                                            <p className="text-xs text-slate-500 font-medium">Patient: {patientName}</p>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        {cloudSaved && (
+                                            <span className="px-2.5 py-1 bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 rounded-full text-xs font-bold flex items-center gap-1">
+                                                <CheckCircle size={12} /> Synced to Supabase
+                                            </span>
+                                        )}
+                                        <span className="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-full text-xs font-bold uppercase tracking-wide">Complete</span>
+                                    </div>
                                 </div>
+
 
                                 {result.eyes.length === 0 ? (
                                     <div className="p-4 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 rounded-xl flex items-center gap-3 border border-amber-200 dark:border-amber-800">

@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Eye, Activity, Info, Home, Users, Sun, Moon, HelpCircle } from 'lucide-react';
+import { Eye, Activity, Info, Home, Users, Sun, Moon, HelpCircle, Database } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useState, useEffect } from 'react';
 
@@ -20,11 +20,13 @@ const Navbar = () => {
     const links = [
         { path: '/', label: 'Home', icon: Home },
         { path: '/analyze', label: 'Analyze', icon: Eye },
+        { path: '/history', label: 'History', icon: Database },
         { path: '/performance', label: 'Performance', icon: Activity },
         { path: '/how-it-works', label: 'How It Works', icon: Info },
         { path: '/faq', label: 'FAQ', icon: HelpCircle },
         { path: '/about', label: 'About', icon: Users },
     ];
+
 
     return (
         <nav className="fixed top-0 left-0 w-full z-50 px-4 py-4">

@@ -8,12 +8,11 @@ services:
       - "8000:8000"
     restart: unless-stopped
     volumes:
-      # Mount model from root if needed, or rely on copy in Dockerfile
-      # For local dev, we might want to map it, but for production deployment, the copy is better.
-      # Un-commenting below line helps in local dev if you change code often
-      - ./web_app/backend:/app
+      # Mount backend directory for hot reload in local development
+      - ./web_app/backend:/home/user/app
     environment:
       - PORT=8000
+
 
   frontend:
     build:

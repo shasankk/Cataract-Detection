@@ -97,7 +97,15 @@ def analyze_image_stream(image_bytes):
     img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     
     if img is None: return {"error": "Invalid image"}
-    
+
+    # OPTIMIZATION: Resize huge images (e.g., 4K/12MP) to speeding up face detection
+    # Max dimension 2000px is plenty for eye detection
+    h, w = img.shape[:2]
+    max_dim = 2000
+    if max(h, w) > max_dim:
+        scale = max_dim / max(h, w)
+        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     height, width = img.shape[:2]
     img_area = height * width

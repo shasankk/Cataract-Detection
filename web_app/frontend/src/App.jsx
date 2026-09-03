@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
 import Analyzer from './pages/Analyzer';
+import History from './pages/History';
 import Performance from './pages/Performance';
 import HowItWorks from './pages/HowItWorks';
 import FAQ from './pages/FAQ';
@@ -23,12 +24,14 @@ function App() {
                     <Routes>
                         <Route path="/" element={<Home />} />
                         <Route path="/analyze" element={<Analyzer />} />
+                        <Route path="/history" element={<History />} />
                         <Route path="/performance" element={<Performance />} />
                         <Route path="/how-it-works" element={<HowItWorks />} />
                         <Route path="/faq" element={<FAQ />} />
                         <Route path="/about" element={<About />} />
                     </Routes>
                 </main>
+
 
                 <footer className="py-8 text-center text-slate-500 text-sm z-10">
                     © 2026 Cataract AI. Medical precision meeting robust technology.
