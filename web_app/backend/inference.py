@@ -26,15 +26,20 @@ def load_model(path=MODEL_PATH):
     if model is None:
         if os.path.exists(path):
             print(f"Loading model from {path}...")
+            import gc
+            torch.set_num_threads(1)
             m = HybridCataractModel(num_classes=2)
             state_dict = torch.load(path, map_location=DEVICE)
             m.load_state_dict(state_dict)
+            del state_dict
+            gc.collect()
             m.to(DEVICE)
             m.eval()
             model = m
-            print("Model loaded successfully.")
+            print("Model loaded successfully with optimized memory.")
         else:
             print(f"Error: Model not found at {path}")
+
 
 # Inference Setup
 test_transform = transforms.Compose([
