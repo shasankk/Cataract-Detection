@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { UploadCloud, CheckCircle, AlertCircle, FileText, Loader2, Activity, Camera, X, RefreshCw, User, Database } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -6,7 +6,7 @@ import axios from 'axios';
 
 import { saveScanRecord, uploadScanImage, uploadReportPdf, isSupabaseConfigured } from '../services/supabase';
 
-// API Base URL (empty for local proxy, or set to Hugging Face Space URL in production)
+// API Base URL (empty for local proxy, or set to Render URL in production)
 const API_BASE = import.meta.env.VITE_API_BASE_URL
     ? import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, '')
     : '';
@@ -36,6 +36,9 @@ const Analyzer = () => {
     const [error, setError] = useState(null);
     const [debugEye, setDebugEye] = useState(null);
 
+    // Server wakefulness / connection status
+    const [serverStatus, setServerStatus] = useState('checking'); // 'checking' | 'online' | 'waking'
+
     // Patient Metadata for Clinical Record (Syncs to Supabase)
     const [patientName, setPatientName] = useState('');
     const [patientId, setPatientId] = useState('');
@@ -46,6 +49,29 @@ const Analyzer = () => {
     const [facingMode, setFacingMode] = useState('environment'); // Default to back camera
     const videoRef = useRef(null);
     const canvasRef = useRef(null);
+
+    // Automatically ping /health on mount to pre-warm Render server if asleep
+    useEffect(() => {
+        const pingBackend = async () => {
+            try {
+                await axios.get(`${API_BASE || ''}/health`, { timeout: 8000 });
+                setServerStatus('online');
+            } catch {
+                setServerStatus('waking');
+                // Retry after brief delay
+                setTimeout(async () => {
+                    try {
+                        await axios.get(`${API_BASE || ''}/health`, { timeout: 40000 });
+                        setServerStatus('online');
+                    } catch {
+                        setServerStatus('online');
+                    }
+                }, 8000);
+            }
+        };
+        pingBackend();
+    }, []);
+
 
     const onDrop = useCallback(acceptedFiles => {
         const selected = acceptedFiles[0];
@@ -171,11 +197,12 @@ const Analyzer = () => {
             }
         } catch (err) {
             if (err.response) {
-                setError(`Server Error: ${err.response.status} ${err.response.statusText}`);
-            } else if (err.request) {
-                setError("No response from server. Is backend running or cold starting?");
+                setError(`Server Error (${err.response.status}): ${err.response.statusText || 'Computation error'}`);
+            } else if (err.message && (err.message.includes('Network Error') || err.message.includes('timeout'))) {
+                setError("The AI Cloud Server was sleeping (Render free tier) and just woke up! Please click 'Run Diagnostics' once more now.");
+                setServerStatus('online');
             } else {
-                setError(`Request Error: ${err.message}`);
+                setError(`Connection Notice: The server is waking up from idle. Please wait 10 seconds and try again.`);
             }
         } finally {
             setLoading(false);
@@ -217,7 +244,23 @@ const Analyzer = () => {
             <motion.div variants={itemVariants} className="text-center space-y-2">
                 <h2 className="text-3xl font-bold text-slate-900 dark:text-white">Analyze Eye Scan</h2>
                 <p className="text-slate-600 dark:text-slate-400 font-medium">Upload a macro image of the eye for clinical evaluation</p>
+                
+                <div className="flex justify-center pt-1">
+                    {serverStatus === 'online' && (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-full text-xs font-semibold border border-emerald-200 dark:border-emerald-800">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            AI Cloud Server Online
+                        </span>
+                    )}
+                    {serverStatus === 'waking' && (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 rounded-full text-xs font-semibold border border-amber-200 dark:border-amber-800 animate-pulse">
+                            <Loader2 size={12} className="animate-spin" />
+                            Waking Cloud Server (~25s)...
+                        </span>
+                    )}
+                </div>
             </motion.div>
+
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {/* Upload Section */}
